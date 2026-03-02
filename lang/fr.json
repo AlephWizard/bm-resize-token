@@ -1,0 +1,6 @@
+{
+  "BM_RESIZE_TOKEN.settings.maxScale.name": "Echelle max token",
+  "BM_RESIZE_TOKEN.settings.maxScale.hint": "Definit la valeur max du curseur Echelle dans Token > Apparence.",
+  "BM_RESIZE_TOKEN.tokenConfig.selectionOverlay.name": "Contour orange au-dessus du token",
+  "BM_RESIZE_TOKEN.tokenConfig.selectionOverlay.hint": "Active un contour via OutlineOverlayFilter uniquement pour ce token."
+}

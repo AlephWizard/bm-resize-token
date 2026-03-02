@@ -1,0 +1,28 @@
+{
+  "id": "bm-resize-token",
+  "title": "bm-resize-token",
+  "description": "<p>Augmente la limite du champ Echelle dans la configuration des tokens.</p>",
+  "version": "1.0.0",
+  "compatibility": {
+    "minimum": "13",
+    "verified": "13"
+  },
+  "authors": [
+    {
+      "name": "AbelGuillouet & Codex",
+      "flags": {}
+    }
+  ],
+  "esmodules": [
+    "scripts/main.mjs"
+  ],
+  "languages": [
+    {
+      "lang": "fr",
+      "name": "Francais",
+      "path": "lang/fr.json",
+      "flags": {}
+    }
+  ],
+  "flags": {}
+}
