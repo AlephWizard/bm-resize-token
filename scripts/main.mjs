@@ -2,6 +2,8 @@ const MODULE_ID = "bm-resize-token";
 const SETTING_MAX_SCALE = "maxScale";
 const FLAG_SELECTION_OVERLAY = "selectionOverlay";
 const SELECTION_FILTER_FLAG = "__bmResizeTokenSelectionFilter";
+const SELECTION_HITAREA_SIGNATURE_FLAG = "__bmResizeTokenHitAreaSignature";
+const SELECTION_OVERLAY_APPLIED_FLAG = "__bmResizeTokenOverlayApplied";
 
 function i18n(key, fallback) {
   const localized = game?.i18n?.localize?.(key);
@@ -179,6 +181,11 @@ function removeSelectionOverlayFilter(token) {
   mesh.filters = cleaned.length ? cleaned : null;
 }
 
+function hasSelectionOverlayFilter(token) {
+  const filters = Array.isArray(token?.mesh?.filters) ? token.mesh.filters : [];
+  return filters.some(filter => filter?.[SELECTION_FILTER_FLAG]);
+}
+
 function ensureSelectionOverlayFilter(token) {
   const mesh = token?.mesh;
   if (!mesh) return;
@@ -217,12 +224,16 @@ function refreshSelectionOverlay(token) {
     && token.visible !== false;
 
   if (shouldApplyOverlay) {
+    if (token[SELECTION_OVERLAY_APPLIED_FLAG] === true && hasSelectionOverlayFilter(token)) return;
     ensureSelectionOverlayFilter(token);
     if (token.border) token.border.visible = false;
+    token[SELECTION_OVERLAY_APPLIED_FLAG] = true;
     return;
   }
 
+  if (token[SELECTION_OVERLAY_APPLIED_FLAG] !== true && !hasSelectionOverlayFilter(token)) return;
   removeSelectionOverlayFilter(token);
+  token[SELECTION_OVERLAY_APPLIED_FLAG] = false;
 }
 
 function getShapeBounds(shape) {
@@ -264,12 +275,14 @@ function refreshTokenHitArea(token) {
   // Foundry default behavior when option is disabled.
   if (!isTokenSelectionOverlayEnabled(token)) {
     token.hitArea = token.shape;
+    delete token[SELECTION_HITAREA_SIGNATURE_FLAG];
     return;
   }
 
   const bounds = getShapeBounds(token.shape);
   if (!bounds) {
     token.hitArea = token.shape;
+    delete token[SELECTION_HITAREA_SIGNATURE_FLAG];
     return;
   }
 
@@ -277,6 +290,7 @@ function refreshTokenHitArea(token) {
   const scaleY = Math.abs(Number(token.document?.texture?.scaleY ?? 1));
   if (!Number.isFinite(scaleX) || !Number.isFinite(scaleY)) {
     token.hitArea = token.shape;
+    delete token[SELECTION_HITAREA_SIGNATURE_FLAG];
     return;
   }
 
@@ -284,6 +298,14 @@ function refreshTokenHitArea(token) {
   const centerY = bounds.y + (bounds.height / 2);
   const width = Math.max(2, bounds.width * Math.max(scaleX, 0.05));
   const height = Math.max(2, bounds.height * Math.max(scaleY, 0.05));
+  const hitAreaSignature = [centerX, centerY, width, height]
+    .map(value => Number(value).toFixed(4))
+    .join("|");
+  if (token[SELECTION_HITAREA_SIGNATURE_FLAG] === hitAreaSignature && token.hitArea instanceof PIXI.Rectangle) {
+    return;
+  }
+
+  token[SELECTION_HITAREA_SIGNATURE_FLAG] = hitAreaSignature;
   token.hitArea = new PIXI.Rectangle(centerX - (width / 2), centerY - (height / 2), width, height);
 }
 
@@ -328,5 +350,7 @@ Hooks.on("controlToken", refreshTokenPresentation);
 Hooks.on("destroyToken", token => {
   removeSelectionOverlayFilter(token);
   token.hitArea = token.shape;
-  delete token?.[SELECTION_FILTER_FLAG];
+  delete token[SELECTION_FILTER_FLAG];
+  delete token[SELECTION_HITAREA_SIGNATURE_FLAG];
+  delete token[SELECTION_OVERLAY_APPLIED_FLAG];
 });
