@@ -96,7 +96,7 @@ function injectSelectionOverlayCheckbox(app, root) {
   const group = document.createElement("div");
   group.className = "form-group slim bm-resize-token-selection-overlay";
   group.innerHTML = `
-    <label for="${inputId}">${i18n("BM_RESIZE_TOKEN.tokenConfig.selectionOverlay.name", "Contour orange au-dessus du token")}</label>
+    <label for="${inputId}">${i18n("BM_RESIZE_TOKEN.tokenConfig.selectionOverlay.name", "Contour de selection sur l'image")}</label>
     <div class="form-fields">
       <label class="checkbox" for="${inputId}">
         <input
@@ -108,10 +108,39 @@ function injectSelectionOverlayCheckbox(app, root) {
         >
       </label>
     </div>
-    <p class="hint">${i18n("BM_RESIZE_TOKEN.tokenConfig.selectionOverlay.hint", "Active un contour via OutlineOverlayFilter uniquement pour ce token.")}</p>
+    <p class="hint">${i18n("BM_RESIZE_TOKEN.tokenConfig.selectionOverlay.hint", "Affiche le contour de selection directement sur l'image et permet de cliquer/deplacer dans cette zone.")}</p>
   `.trim();
 
   scaleGroup.insertAdjacentElement("afterend", group);
+}
+
+function enableLiveScalePreview(root) {
+  const scalePicker = root.querySelector('range-picker[name="scale"]');
+  if (!(scalePicker instanceof HTMLElement)) return;
+  if (scalePicker.dataset.bmLiveScaleBound === "1") return;
+
+  const rangeInput = scalePicker.querySelector('input[type="range"]');
+  const numberInput = scalePicker.querySelector('input[type="number"]');
+  if (!(rangeInput instanceof HTMLInputElement)) return;
+
+  // Update the form-associated custom element continuously while dragging.
+  const syncPickerValue = value => {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return;
+    if ("value" in scalePicker) scalePicker.value = numeric;
+  };
+
+  rangeInput.addEventListener("input", event => {
+    syncPickerValue(event.currentTarget?.valueAsNumber);
+  });
+
+  if (numberInput instanceof HTMLInputElement) {
+    numberInput.addEventListener("input", event => {
+      syncPickerValue(event.currentTarget?.valueAsNumber);
+    });
+  }
+
+  scalePicker.dataset.bmLiveScaleBound = "1";
 }
 
 function onRenderTokenSheet(app, html) {
@@ -119,6 +148,7 @@ function onRenderTokenSheet(app, html) {
   if (!root) return;
   patchScalePicker(app, root);
   injectSelectionOverlayCheckbox(app, root);
+  enableLiveScalePreview(root);
 }
 
 function onRenderAnySheet(app, html) {
@@ -193,13 +223,73 @@ function refreshSelectionOverlay(token) {
   }
 
   removeSelectionOverlayFilter(token);
+}
 
-  // Let Foundry base behavior drive border display when overlay is inactive.
-  if (token.border) {
-    const isSecret = token.document?.isSecret === true;
-    const isHover = token.hover || token.layer?.highlightObjects;
-    token.border.visible = !isSecret && (token.controlled || isHover);
+function getShapeBounds(shape) {
+  if (!shape) return null;
+  if (shape instanceof PIXI.Rectangle) return {x: shape.x, y: shape.y, width: shape.width, height: shape.height};
+  if (shape instanceof PIXI.Circle) {
+    return {x: shape.x - shape.radius, y: shape.y - shape.radius, width: shape.radius * 2, height: shape.radius * 2};
   }
+  if (shape instanceof PIXI.Ellipse) {
+    return {x: shape.x - shape.width, y: shape.y - shape.height, width: shape.width * 2, height: shape.height * 2};
+  }
+  if (shape instanceof PIXI.Polygon) {
+    const points = Array.isArray(shape.points) ? shape.points : [];
+    if (points.length < 2) return null;
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < points.length; i += 2) {
+      const px = Number(points[i]);
+      const py = Number(points[i + 1]);
+      if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+      minX = Math.min(minX, px);
+      minY = Math.min(minY, py);
+      maxX = Math.max(maxX, px);
+      maxY = Math.max(maxY, py);
+    }
+    if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) {
+      return null;
+    }
+    return {x: minX, y: minY, width: maxX - minX, height: maxY - minY};
+  }
+  return null;
+}
+
+function refreshTokenHitArea(token) {
+  if (!token?.shape) return;
+
+  // Foundry default behavior when option is disabled.
+  if (!isTokenSelectionOverlayEnabled(token)) {
+    token.hitArea = token.shape;
+    return;
+  }
+
+  const bounds = getShapeBounds(token.shape);
+  if (!bounds) {
+    token.hitArea = token.shape;
+    return;
+  }
+
+  const scaleX = Math.abs(Number(token.document?.texture?.scaleX ?? 1));
+  const scaleY = Math.abs(Number(token.document?.texture?.scaleY ?? 1));
+  if (!Number.isFinite(scaleX) || !Number.isFinite(scaleY)) {
+    token.hitArea = token.shape;
+    return;
+  }
+
+  const centerX = bounds.x + (bounds.width / 2);
+  const centerY = bounds.y + (bounds.height / 2);
+  const width = Math.max(2, bounds.width * Math.max(scaleX, 0.05));
+  const height = Math.max(2, bounds.height * Math.max(scaleY, 0.05));
+  token.hitArea = new PIXI.Rectangle(centerX - (width / 2), centerY - (height / 2), width, height);
+}
+
+function refreshTokenPresentation(token) {
+  refreshSelectionOverlay(token);
+  refreshTokenHitArea(token);
 }
 
 function registerSettings() {
@@ -229,13 +319,14 @@ Hooks.on("renderDocumentSheetV2", onRenderAnySheet);
 Hooks.on("renderApplicationV2", onRenderAnySheet);
 Hooks.on("canvasReady", () => {
   for (const token of canvas?.tokens?.placeables ?? []) {
-    refreshSelectionOverlay(token);
+    refreshTokenPresentation(token);
   }
 });
-Hooks.on("drawToken", refreshSelectionOverlay);
-Hooks.on("refreshToken", refreshSelectionOverlay);
-Hooks.on("controlToken", refreshSelectionOverlay);
+Hooks.on("drawToken", refreshTokenPresentation);
+Hooks.on("refreshToken", refreshTokenPresentation);
+Hooks.on("controlToken", refreshTokenPresentation);
 Hooks.on("destroyToken", token => {
   removeSelectionOverlayFilter(token);
+  token.hitArea = token.shape;
   delete token?.[SELECTION_FILTER_FLAG];
 });
