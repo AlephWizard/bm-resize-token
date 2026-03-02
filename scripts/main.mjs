@@ -11,7 +11,7 @@ function i18n(key, fallback) {
 
 function getConfiguredMaxScale() {
   const rawValue = Number(game.settings.get(MODULE_ID, SETTING_MAX_SCALE));
-  if (!Number.isFinite(rawValue)) return 10;
+  if (!Number.isFinite(rawValue)) return 20;
   return Math.max(3, rawValue);
 }
 
@@ -299,7 +299,7 @@ function registerSettings() {
     scope: "world",
     config: true,
     type: Number,
-    default: 10,
+    default: 20,
     range: {
       min: 3,
       max: 100,
