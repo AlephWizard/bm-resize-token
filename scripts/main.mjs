@@ -153,12 +153,6 @@ function onRenderTokenSheet(app, html) {
   enableLiveScalePreview(root);
 }
 
-function onRenderAnySheet(app, html) {
-  const className = app?.constructor?.name;
-  if (className !== "TokenConfig" && className !== "PrototypeTokenConfig") return;
-  onRenderTokenSheet(app, html);
-}
-
 function rerenderOpenTokenConfigWindows() {
   for (const app of Object.values(ui.windows ?? {})) {
     const className = app?.constructor?.name;
@@ -337,8 +331,6 @@ Hooks.once("init", () => {
 
 Hooks.on("renderTokenConfig", onRenderTokenSheet);
 Hooks.on("renderPrototypeTokenConfig", onRenderTokenSheet);
-Hooks.on("renderDocumentSheetV2", onRenderAnySheet);
-Hooks.on("renderApplicationV2", onRenderAnySheet);
 Hooks.on("canvasReady", () => {
   for (const token of canvas?.tokens?.placeables ?? []) {
     refreshTokenPresentation(token);

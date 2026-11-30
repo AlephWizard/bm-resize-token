@@ -1,6 +1,6 @@
 # BM Resize Token
 
-Module Foundry VTT (v13) pour:
+Module Foundry VTT (v14) pour:
 
 - augmenter la limite d'echelle des tokens (au-dela de 3),
 - optionnellement afficher le cadre orange au-dessus du token via `OutlineOverlayFilter` (par token).
